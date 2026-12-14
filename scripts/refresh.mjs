@@ -14,12 +14,24 @@ async function request(url) {
   return response
 }
 
-const { response } = await (await request(endpoint)).json()
+const target = 50
+
+async function* recentPosts() {
+  // Bound requests even if the feed has few usable reblogs.
+  for (let offset = 0; offset < 200; offset += 20) {
+    endpoint.searchParams.set('offset', offset)
+    const { response } = await (await request(endpoint)).json()
+    yield* response.posts
+    if (response.posts.length < 20) break
+  }
+}
+
 await mkdir('images', { recursive: true })
 const gallery = []
 const seen = new Set()
 
-for (const post of response.posts) {
+for await (const post of recentPosts()) {
+  if (seen.has(post.id_string)) continue
   const blocks = (post.trail ?? []).flatMap(entry => entry.content)
   const media = blocks.find(block => block.type === 'image')?.media
   if (!media?.length || !/^\d+$/.test(post.id_string)) continue
@@ -43,21 +55,24 @@ for (const post of response.posts) {
     }
     const [small, large = small] = versions
     if (seen.has(small.src)) continue
+    seen.add(post.id_string)
     seen.add(file.url)
     seen.add(small.src)
-    gallery.push({ ...small, large: large.src, href: 'https://' + blog + '/post/' + post.id_string })
+    gallery.push({ src: small.src, large: large.src, href: 'https://' + blog + '/post/' + post.id_string })
+    if (gallery.length === target) break
   } catch (error) {
     console.warn('Skipped post', post.id_string, error.message)
   }
 }
 
 if (gallery.length < 2) throw Error('Too few images to refresh the gallery')
-const first = gallery[0]
 const html = await readFile('index.html', 'utf8')
-const cover = `<a id="photo" href="${first.href}" aria-label="View on Tumblr" target="_blank" rel="noopener">
-    <img alt="" fetchpriority="high" src="${first.src}" srcset="${first.large} 2x" width="${first.width}" height="${first.height}">
-  </a>`
+const script = await readFile('../js/script.js', 'utf8')
+const first = gallery[0]
+// Inline the small player so the random cover starts loading during parsing.
 await writeFile('index.html', html
-  .replace(/<a id="photo"[\s\S]*?<\/a>/, cover)
-  .replace('application/json">[]', 'application/json">' + JSON.stringify(gallery)))
+  .replace(/<img alt="" fetchpriority="high"[^>]+>/, `<noscript><img alt="" src="${first.src}"></noscript>`)
+  .replace(/href="https:\/\/pauses-for-effect.tumblr.com\/post\/\d+"/, `href="${first.href}"`)
+  .replace('application/json">[]', 'application/json">' + JSON.stringify(gallery))
+  .replace('<script defer src="js/script.js"></script>', () => `<script>${script}</script>`))
 console.log('Prepared', gallery.length, 'images')

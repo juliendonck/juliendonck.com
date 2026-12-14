@@ -1,6 +1,5 @@
 const photo = document.querySelector('#photo')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-let paused = reduced.matches
 let hovering = false
 const gallery = JSON.parse(document.querySelector('#gallery').textContent)
 let queue = []
@@ -43,6 +42,7 @@ async function prepare() {
     if (item.href === photo.href) continue
     const img = new Image()
     img.alt = ''
+    if (!photo.hasAttribute('href')) img.fetchPriority = 'high'
     img.srcset = item.large + ' 2x'
     img.src = item.src
     try {
@@ -53,7 +53,7 @@ async function prepare() {
 }
 
 function stopped() {
-  return paused || hovering || document.hidden || photo.matches(':focus-visible')
+  return reduced.matches || hovering || document.hidden || photo.matches(':focus-visible')
 }
 
 function schedule() {
@@ -64,7 +64,7 @@ function schedule() {
 }
 
 async function advance(manual) {
-  if (gallery.length < 2) return
+  if (!gallery.length) return
   clearTimeout(timer)
   const pending = next ??= prepare()
   const ready = await pending
@@ -95,21 +95,12 @@ document.addEventListener('visibilitychange', schedule)
 document.addEventListener('click', event => {
   if (!event.target.closest('a')) advance(true)
 })
-document.addEventListener('keydown', event => {
-  if (event.code !== 'Space' || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
-  event.preventDefault()
-  paused = !paused
-  schedule()
-})
-reduced.addEventListener('change', () => { paused = reduced.matches; schedule() })
+reduced.addEventListener('change', schedule)
 window.addEventListener('resize', place)
 new ResizeObserver(place).observe(photo)
 place()
 
-if (gallery.length > 1) {
-  shuffle(gallery.filter(item => item.href !== photo.href))
-  const cover = photo.firstElementChild
-  cover.decode().then(schedule, () => {
-    if (photo.firstElementChild === cover) advance(true)
-  })
+if (gallery.length) {
+  photo.removeAttribute('href')
+  advance(true)
 }

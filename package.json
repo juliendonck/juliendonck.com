@@ -2,7 +2,7 @@
   "name": "juliendonck.com",
   "private": true,
   "scripts": {
-    "build": "mkdir -p dist && cp -R index.html CNAME css js fonts dist/ && cd dist && node ../scripts/refresh.mjs"
+    "build": "mkdir -p dist && cp -R index.html CNAME css fonts dist/ && cd dist && node ../scripts/refresh.mjs"
   },
   "dependencies": {
     "sharp": "^0.35.6"
