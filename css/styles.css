@@ -44,6 +44,7 @@ main a:hover { text-decoration: underline; text-underline-offset: .2em; }
 
 #photo {
   position: fixed;
+  z-index: 1;
   top: 8%;
   left: 6%;
 }
@@ -56,3 +57,4 @@ img {
   max-height: 85vh;
   max-height: 85dvh;
 }
+main:has(a:focus-visible) { z-index: 2; }

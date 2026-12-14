@@ -13,10 +13,12 @@ function place() {
   if (!width || !height) return
   const w = innerWidth
   const h = innerHeight
-  const x = 1 + position[0] * (w - 2) - width / 2
+  const minimum = 0.751 // Allow for subpixel rounding at the edges.
+  const horizontalBleed = width * (1 - minimum)
+  const x = position[0] * (w - width + 2 * horizontalBleed) - horizontalBleed
   // Horizontal visibility determines how much vertical cropping is safe.
   const visible = (Math.min(w, x + width) - Math.max(0, x)) / width
-  const bleed = Math.max(0, height * (1 - 0.501 / visible))
+  const bleed = Math.max(0, height * (1 - minimum / visible))
   photo.style.left = x + 'px'
   photo.style.top = (position[1] * (h - height + 2 * bleed) - bleed) + 'px'
 }
@@ -58,7 +60,7 @@ function schedule() {
   clearTimeout(timer)
   if (stopped() || gallery.length < 2) return
   next ??= prepare()
-  timer = setTimeout(() => advance(false), 3000)
+  timer = setTimeout(() => advance(false), 5000)
 }
 
 async function advance(manual) {
