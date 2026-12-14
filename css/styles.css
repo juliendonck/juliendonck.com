@@ -39,6 +39,7 @@ main a {
   text-decoration: none;
 }
 .radicle { color: #0466e3; }
+.studio { color: #49d6a5; }
 main a:hover { text-decoration: underline; text-underline-offset: .2em; }
 ::selection { background: #0466e3; }
 
