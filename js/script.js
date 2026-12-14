@@ -1,39 +1,113 @@
-window.onLoad = Prep();
+const photo = document.querySelector('#photo')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+let paused = reduced.matches
+let hovering = false
+const gallery = JSON.parse(document.querySelector('#gallery').textContent)
+let queue = []
+let timer
+let next
+let position = [Math.random(), Math.random()]
 
-function img() {
-  fetch(
-      'https://api.tumblr.com/v2/blog/pauses-for-effect.tumblr.com/posts/photo?api_key=CIa4imItFaF7XzWMp687ZlVQNPmfxXXqT93uySgi15h1ACNgVF&limit=20', {
-        mode: 'cors'
-      })
-    .then(results => {
-      return results.json();
-    }).then(data => {
-      const randomNumber = Math.floor(Math.random() * (20 - 1));
-      document.getElementById("image").src = data.response.posts[randomNumber].photos[0].alt_sizes[1].url;
-    })
+function place() {
+  const { width, height } = photo.getBoundingClientRect()
+  if (!width || !height) return
+  const w = innerWidth
+  const h = innerHeight
+  const x = 1 + position[0] * (w - 2) - width / 2
+  // Horizontal visibility determines how much vertical cropping is safe.
+  const visible = (Math.min(w, x + width) - Math.max(0, x)) / width
+  const bleed = Math.max(0, height * (1 - 0.501 / visible))
+  photo.style.left = x + 'px'
+  photo.style.top = (position[1] * (h - height + 2 * bleed) - bleed) + 'px'
 }
 
-function Prep() {
-  img()
-  window_Height = window.innerHeight;
-  window_Width = window.innerWidth;
-
-  image_Element = document.getElementById("image");
-  image_Height = image_Element.clientHeight;
-  image_Width = image_Element.clientWidth;
-
-  availSpace_V = window_Height - image_Height;
-  availSpace_H = window_Width - image_Width;
-  setInterval(img, 9000)
-  setInterval(moveImage, 3000);
+function shuffle(items) {
+  queue = [...items]
+  for (let i = queue.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[queue[i], queue[j]] = [queue[j], queue[i]]
+  }
+  if (queue.at(-1).href === photo.href) queue.unshift(queue.pop())
 }
 
-function moveImage() {
+function pick() {
+  if (!queue.length) shuffle(gallery)
+  return queue.pop()
+}
 
-  var randNum_V = Math.round(Math.random() * availSpace_V);
-  var randNum_H = Math.round(Math.random() * availSpace_H);
+async function prepare() {
+  for (let tries = 0; tries < gallery.length; tries++) {
+    const item = pick()
+    if (item.href === photo.href) continue
+    const img = new Image()
+    img.alt = ''
+    img.srcset = item.large + ' 2x'
+    img.src = item.src
+    try {
+      await img.decode()
+      return { img, item }
+    } catch { /* Skip unavailable images. */ }
+  }
+}
 
-  image_Element.style.top = randNum_V + "px";
-  image_Element.style.left = randNum_H + "px";
+function stopped() {
+  return paused || hovering || document.hidden || photo.matches(':focus-visible')
+}
 
+function schedule() {
+  clearTimeout(timer)
+  if (stopped() || gallery.length < 2) return
+  next ??= prepare()
+  timer = setTimeout(() => advance(false), 3000)
+}
+
+async function advance(manual) {
+  if (gallery.length < 2) return
+  clearTimeout(timer)
+  const pending = next ??= prepare()
+  const ready = await pending
+  if (next !== pending || (!manual && stopped())) return
+  next = undefined
+  if (ready) {
+    const previous = position
+    do {
+      position = [Math.random(), Math.random()]
+    } while (Math.hypot(position[0] - previous[0], position[1] - previous[1]) < 0.3)
+    photo.href = ready.item.href
+    photo.replaceChildren(ready.img)
+    place()
+  }
+  schedule()
+}
+
+photo.addEventListener('pointermove', event => {
+  if (event.pointerType === 'mouse' && !hovering) {
+    hovering = true
+    schedule()
+  }
+})
+photo.addEventListener('pointerleave', () => { hovering = false; schedule() })
+photo.addEventListener('focus', () => requestAnimationFrame(schedule))
+photo.addEventListener('blur', schedule)
+document.addEventListener('visibilitychange', schedule)
+document.addEventListener('click', event => {
+  if (!event.target.closest('a')) advance(true)
+})
+document.addEventListener('keydown', event => {
+  if (event.code !== 'Space' || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
+  event.preventDefault()
+  paused = !paused
+  schedule()
+})
+reduced.addEventListener('change', () => { paused = reduced.matches; schedule() })
+window.addEventListener('resize', place)
+new ResizeObserver(place).observe(photo)
+place()
+
+if (gallery.length > 1) {
+  shuffle(gallery.filter(item => item.href !== photo.href))
+  const cover = photo.firstElementChild
+  cover.decode().then(schedule, () => {
+    if (photo.firstElementChild === cover) advance(true)
+  })
 }
